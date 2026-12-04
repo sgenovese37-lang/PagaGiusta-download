@@ -234,7 +234,8 @@
     if (t === 'C') {
       var k = (wk && state.settimaneC && state.settimaneC[wk]) || state.centrale || '0730';
       var ci = C.CENTRALI[k] || C.CENTRALI['0730']; T.orario = ci.orario; T.esteso = ci.esteso;
-    }
+      if ((state.oreGiorno || 8) < 8) { var oc = C.orarioPT(C.INIZI[k] || 7.5, state.oreGiorno); T.orario = oc.orario; T.esteso = oc.esteso; }
+    } else if ((state.oreGiorno || 8) < 8 && C.INIZI[t] !== undefined) { var o = C.orarioPT(C.INIZI[t], state.oreGiorno); T.orario = o.orario; T.esteso = o.esteso; }
     return T;
   }
   // settimana futura non confermata = turno "previsto"
@@ -313,8 +314,8 @@
       '<button class="iconbtn" data-act="calNext" aria-label="Mese successivo">' + IC.right + '</button></div>' +
       '<div class="grid7" style="margin-bottom:6px"><div class="wd">L</div><div class="wd">M</div><div class="wd">M</div><div class="wd">G</div><div class="wd">V</div><div class="wd">S</div><div class="wd">D</div></div>' +
       '<div class="grid7">' + cells + '</div>' +
-      '<div class="legend"><span><i class="sw" style="background:var(--m-bg)"></i>M · 6–14</span><span><i class="sw" style="background:var(--p-bg)"></i>P · 14–22</span><span><i class="sw" style="background:var(--n-bg)"></i>N · 22–6</span>' +
-      (state.tipoOrario === 'centrale' ? '<span><i class="sw" style="background:var(--c-bg)"></i>C · ' + C.infoC(state).orario + '</span>' : '') + '<span><i class="sw" style="background:#FDBA74"></i>Ferie</span><span><i class="sw" style="background:#FCA5A5"></i>Cassa int.</span><span><i class="sw" style="background:#DC2626;border-radius:6px;width:8px;height:8px"></i>Straord.</span></div></div>' +
+      '<div class="legend">' + ['M', 'P', 'N'].map(function (t) { return '<span><i class="sw" style="background:var(--' + t.toLowerCase() + '-bg)"></i>' + t + ' · ' + tInfo(t).orario.replace(/ – /, '–') + '</span>'; }).join('') +
+      (state.tipoOrario === 'centrale' ? '<span><i class="sw" style="background:var(--c-bg)"></i>C · ' + tInfo('C').orario + '</span>' : '') + '<span><i class="sw" style="background:#FDBA74"></i>Ferie</span><span><i class="sw" style="background:#FCA5A5"></i>Cassa int.</span><span><i class="sw" style="background:#DC2626;border-radius:6px;width:8px;height:8px"></i>Straord.</span></div></div>' +
       '<div class="two-btn"><button class="btn" data-act="piuGiorni">' + IC.cal + 'Segna più giorni</button><button class="btn secondary" data-dayedit="' + C.key(oggi) + '">Cambio turno</button></div>' +
       '<div class="muted small" style="text-align:center">Tocca un giorno per vederlo o cambiarlo. Con "Segna più giorni" metti in un colpo solo ferie, cassa integrazione o malattia di più giorni.</div>' +
       '</div>';
@@ -398,12 +399,12 @@
         titolo() +
         (settBloccata ? '<div class="lockbox">' + IC_LOCK + '<div><b>Turno della settimana non modificabile</b>Una parte di questa settimana è in un mese già chiuso dalla busta. Puoi cambiare solo questo giorno.</div></div><div style="display:none">' : '<div>') + '<div class="stepn" style="margin-bottom:8px">Turno di tutta la settimana</div><div class="seg">' +
         ['M', 'P', 'N', 'C'].map(function (t) { return '<button class="opt t-' + t + (turnoSett === t ? ' on' : '') + '" data-wk="' + t + '">' + tInfo(t).nome + '</button>'; }).join('') + '</div>' +
-        (turnoSett === 'C' ? '<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px">' + ['0730', '0900'].map(function (k) { return '<button class="opt t-C' + (orC === k ? ' on' : '') + '" data-orc="' + k + '">' + C.CENTRALI[k].esteso + '</button>'; }).join('') + '</div>' : '') +
+        (turnoSett === 'C' ? '<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px">' + ['0730', '0900'].map(function (k) { return '<button class="opt t-C' + (orC === k ? ' on' : '') + '" data-orc="' + k + '">' + ((state.oreGiorno || 8) < 8 ? C.orarioPT(C.INIZI[k], state.oreGiorno).esteso : C.CENTRALI[k].esteso) + '</button>'; }).join('') + '</div>' : '') +
         (previsto(d) && !settBloccata ? '<div class="muted small" style="margin-top:8px">Questa settimana è <b>prevista</b> dalla rotazione: salvando la confermi.</div>' : '') + '</div>' +
         '<div><div class="stepn" style="margin-bottom:8px">Questo giorno</div><div class="opts">' +
         (weekend ? '<button class="opt' + (tipo === 'libero' ? ' on' : '') + '" data-tipo="libero">Libero</button>' : '') +
         tipi.filter(function (t) { return !weekend || t === 'lavoro' || t === 'corso'; }).map(function (t) { return '<button class="opt' + (tipo === t ? ' on' : '') + '" data-tipo="' + t + '">' + nomi[t] + '</button>'; }).join('') + '</div></div>' +
-        (showOre ? '<div class="stepper"><div><b style="font-size:15px">Ore di ' + esc(nomi[tipo].toLowerCase()) + '</b><div class="muted small">8 = giornata intera</div></div><div class="ctr"><button data-o="-1" aria-label="Meno">−</button><b>' + ore(oreV) + '</b><button data-o="1" aria-label="Più">+</button></div></div>' : '') +
+        (showOre ? '<div class="stepper"><div><b style="font-size:15px">Ore di ' + esc(nomi[tipo].toLowerCase()) + '</b><div class="muted small">' + (state.oreGiorno || 8) + ' = giornata intera</div></div><div class="ctr"><button data-o="-1" aria-label="Meno">−</button><b>' + ore(oreV) + '</b><button data-o="1" aria-label="Più">+</button></div></div>' : '') +
         '<div class="stepper"><div><b style="font-size:15px">Straordinario</b><div class="muted small">Ore in più oltre il turno</div></div><div class="ctr"><button data-s="-1" aria-label="Meno">−</button><b>' + ore(straord) + '</b><button data-s="1" aria-label="Più">+</button></div></div>' +
         (NOTE_TIPO[tipo] ? '<div class="muted small">' + NOTE_TIPO[tipo] + '</div>' : '') +
         '<button class="btn" data-save="1">Salva</button><button class="btn secondary" data-close="1">Annulla</button></div>';

@@ -24,6 +24,13 @@
   };
   var CENTRALI = { '0730': { orario: '7:30 – 16', esteso: '7:30 – 16:00' }, '0900': { orario: '9 – 17:30', esteso: '9:00 – 17:30' } };
   function infoC(state) { return CENTRALI[(state && state.centrale) || '0730'] || CENTRALI['0730']; }
+  // Part-time: il turno inizia alla stessa ora e finisce prima (es. 6 ore: 6-12, 14-20, 22-4)
+  var INIZI = { M: 6, P: 14, N: 22, '0730': 7.5, '0900': 9 };
+  function orarioPT(inizio, ore) {
+    function hh(x) { x = ((x % 24) + 24) % 24; var h = Math.floor(x), mm = Math.round((x - h) * 60); return { b: h + (mm ? ':' + (mm < 10 ? '0' : '') + mm : ''), e: h + ':' + (mm < 10 ? '0' : '') + mm }; }
+    var a = hh(inizio), z = hh(inizio + ore);
+    return { orario: a.b + ' – ' + z.b, esteso: a.e + ' – ' + z.e };
+  }
 
   var TIPI = {
     lavoro: 'Lavoro', ferie: 'Ferie', rol: 'ROL', cig: 'Cassa integrazione', malattia: 'Malattia',
@@ -282,7 +289,7 @@
 
   // Ricostruisce i giorni del mese dalla busta (per allineare il calendario)
   function giorniDaBusta(state, busta) {
-    var y = +busta.mese.slice(0, 4), m = +busta.mese.slice(5, 7), rc = busta.righeCal || {}, out = { giorni: {}, settimane: {} };
+    var y = +busta.mese.slice(0, 4), m = +busta.mese.slice(5, 7), rc = busta.righeCal || {}, out = { giorni: {}, settimane: {} }, oreG = state.oreGiorno || 8;
     function riga(re) { for (var k in rc) if (re.test(k)) return rc[k].giorni; return {}; }
     var ret = riga(/^RETRIB/), notte = riga(/^MAGG/), ferie = riga(/^FERIE/), cig = riga(/^SOL|^CIG|^INT/), corsi = riga(/^CORSI/), straord = riga(/^STRAORD/), sciop = riga(/^SCIOP/), l104 = riga(/104/);
     var votiSett = {};
@@ -291,20 +298,20 @@
       if (wd === 0 || wd === 6) return;
       var h = function (v) { return v ? parseFloat(v) : 0; };
       var g = {};
-      if (h(ferie[dd]) >= 8) g = { tipo: 'ferie', ore: 8 };
+      if (h(ferie[dd]) >= oreG) g = { tipo: 'ferie', ore: oreG };
       else if (h(sciop[dd]) > 0) g = { tipo: 'sciopero', ore: h(sciop[dd]) };
       else if (h(l104[dd]) > 0) g = { tipo: 'legge104', ore: h(l104[dd]) };
       else if (h(cig[dd]) > 0) g = { tipo: 'cig', ore: h(cig[dd]) };
       else if (h(corsi[dd]) > 0) g = { tipo: 'corso', ore: h(corsi[dd]) };
       else if (h(ferie[dd]) > 0) g = { tipo: 'ferie', ore: h(ferie[dd]) };
-      else if (h(ret[dd]) >= 8) g = { tipo: 'lavoro' };
-      else if (!isFesta(d)) g = { tipo: 'permesso', ore: 8 - h(ret[dd]) };
+      else if (h(ret[dd]) >= oreG) g = { tipo: 'lavoro' };
+      else if (!isFesta(d)) g = { tipo: 'permesso', ore: oreG - h(ret[dd]) };
       if (h(straord[dd])) g.straord = h(straord[dd]);
       if (Object.keys(g).length && !(g.tipo === 'lavoro' && !g.straord)) out.giorni[k] = g;
       // turno della settimana dalle maggiorazioni
       var wk = key(monday(d)); votiSett[wk] = votiSett[wk] || { M: 0, P: 0, N: 0 };
       var n = h(notte[dd]);
-      if (h(ret[dd]) > 0 || g.tipo === 'cig') { if (n >= 6) votiSett[wk].N++; else if (n > 0) votiSett[wk].P++; else if (h(ret[dd]) >= 8) votiSett[wk].M++; }
+      if (h(ret[dd]) > 0 || g.tipo === 'cig') { if (n >= Math.min(6, oreG)) votiSett[wk].N++; else if (n > 0) votiSett[wk].P++; else if (h(ret[dd]) >= oreG) votiSett[wk].M++; }
     });
     for (var wk in votiSett) {
       var v = votiSett[wk], best = null, bv = 0;
@@ -353,7 +360,7 @@
   function fmtOre(v) { return root.PGBusta ? root.PGBusta.ore(v) : String(Math.round(v * 100) / 100); }
 
   root.PGCalc = {
-    REGOLE: REGOLE, TURNI: TURNI, TIPI: TIPI, CENTRALI: CENTRALI, infoC: infoC, key: key, parse: parse, monday: monday, turno: turno, giorno: giorno,
+    REGOLE: REGOLE, TURNI: TURNI, INIZI: INIZI, orarioPT: orarioPT, TIPI: TIPI, CENTRALI: CENTRALI, infoC: infoC, key: key, parse: parse, monday: monday, turno: turno, giorno: giorno,
     giorniMese: giorniMese, stimaMese: stimaMese, confronta: confronta, giorniDaBusta: giorniDaBusta,
     ferieRol: ferieRol, tredicesima: tredicesima, giornoBusta: giornoBusta, isFesta: isFesta, parametri: parametri,
     ultimaBusta: ultimaBusta, fmtOre: fmtOre, episodiMalattia: episodiMalattia, malattiaInfo: malattiaInfo,
