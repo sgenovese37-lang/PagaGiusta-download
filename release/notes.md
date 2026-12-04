@@ -1,1 +1,1 @@
-- "Il mio mese" si apre sul mese in corso: la stima cambia subito quando modifichi un giorno nel calendario
+- Part-time: orari dei turni giusti (es. 6 ore: 6-12, 14-20, 22-4) e confronto con la busta fatto sulle ore del part-time
