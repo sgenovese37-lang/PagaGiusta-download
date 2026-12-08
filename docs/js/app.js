@@ -725,7 +725,7 @@
     document.querySelectorAll('[data-tab]').forEach(function (b) {
       b.onclick = function () {
         var t = b.getAttribute('data-tab');
-        if (t === 'mese' && ui.tab !== 'mese') { var L0 = limitiMese(), i0 = Math.max(L0.min, Math.min(L0.max, meseIdx(ui.calY, ui.calM))); ui.meseY = Math.floor(i0 / 12); ui.meseM = i0 % 12 + 1; }
+        if (t === 'mese' && ui.tab !== 'mese') { var L0 = limitiMese(), ub0 = C.ultimaBusta(state), i0 = ub0 ? meseIdx(+ub0.mese.slice(0, 4), +ub0.mese.slice(5, 7)) + 1 : L0.max; i0 = Math.max(L0.min, Math.min(L0.max, i0)); /* la prossima busta da ricevere */ ui.meseY = Math.floor(i0 / 12); ui.meseM = i0 % 12 + 1; }
         ui.tab = t; if (ui.tab === 'busta') ui.bustaSel = null; render();
       };
     });

@@ -1,1 +1,1 @@
-- Part-time: orari dei turni giusti (es. 6 ore: 6-12, 14-20, 22-4) e confronto con la busta fatto sulle ore del part-time
+- "Il mio mese" si apre sulla prossima busta da ricevere (il mese dopo l'ultima busta caricata)

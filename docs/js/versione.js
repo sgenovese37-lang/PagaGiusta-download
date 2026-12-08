@@ -1,1 +1,1 @@
-window.PG_BUILD = 23;
+window.PG_BUILD = 24;
