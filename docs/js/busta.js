@@ -175,7 +175,7 @@
   }
 
   function oreDaBusta(b) {
-    var o = { pom: 0, notte: 0, lavorate: null, ferie: 0, cig: 0, straord: 0, straordN: 0, corsi: 0, assenze: 0, festivita: 0, congedo: 0, malattia: 0 };
+    var o = { pom: 0, notte: 0, lavorate: null, ferie: 0, cig: 0, straord: 0, straordN: 0, corsi: 0, assenze: 0, festivita: 0, congedo: 0, malattia: 0, sciopero: 0, rol: 0 };
     b.voci.forEach(function (v) {
       var d = v.desc.toUpperCase(), u = v.unita || 0;
       if (v.code === '349' || /NOTTURN/.test(d) && !/STRAORD/.test(d)) {
@@ -187,6 +187,8 @@
       else if (v.code === '345' || /CORSI|SCUOLA/.test(d)) o.corsi += u;
       else if (v.code === '320' || /^ASSENZE/.test(d)) o.assenze += u;
       else if (v.code === '329' || /FESTIVIT/.test(d)) o.festivita += u;
+      else if (v.code === '321' || /SCIOPER/.test(d)) o.sciopero += u;
+      else if (v.code === '337' || /R\.?O\.?L\.?/.test(d) && v.comp) o.rol += u;
       else if (v.code === '6831') o.congedo += u;
       else if (v.code === '935' || /^FERIE A\.?P/.test(d)) o.ferie += u;
       else if (v.code === '931' || /PERM.*FIGL/.test(d)) o.permFigli = (o.permFigli || 0) + u;
@@ -276,6 +278,7 @@
         if (/CIG/.test(d)) { T.titolo = 'Cassa integrazione'; T.testo = (v.unita ? ore(v.unita) + ' ore di cassa integrazione' + (v.valUnit ? ' a ' + n2(v.valUnit, 4) + ' € l\'ora' : '') + '. ' : '') + 'Te la anticipa l\'azienda, poi la paga l\'INPS.'; break; }
         if (/SCIOP/.test(d)) { T.titolo = 'Sciopero'; T.testo = (v.unita ? ore(v.unita) + ' ore di sciopero. ' : '') + 'Le ore di sciopero non sono pagate: vengono tolte dalla paga del mese.'; break; }
         if (/CHIUS|FERIE COLL/.test(d)) { T.titolo = 'Chiusura aziendale'; T.testo = (v.unita ? ore(v.unita) + ' ore di chiusura aziendale. ' : '') + 'Da noi sono coperte con i ROL aziendali e pagate come un giorno di ferie.'; break; }
+        if (/TREDICES|13\s*\^?\s*(A|MA)\b|13\s*MENS|XIII/.test(d) && v.comp) { T.titolo = 'Tredicesima'; T.testo = 'La mensilità in più che arriva a dicembre. Matura un dodicesimo per ogni mese dell\'anno: i mesi con cassa integrazione o assenze non pagate possono ridurla. Sulla tredicesima si pagano contributi e tasse, ma senza le detrazioni del mese: per questo il netto in proporzione è più basso.'; break; }
         if (/PERM/.test(d)) { T.titolo = titoloBello(v.desc); T.testo = (v.unita ? ore(v.unita) + ' ore di permesso. ' : '') + (v.tratt ? 'Sono permessi non pagati: vengono tolti dalla paga.' : 'Ore di permesso del mese.'); break; }
         T.testo = v.comp !== null ? 'Una somma che ti viene pagata.' : v.tratt !== null ? 'Una somma che ti viene trattenuta.' : 'Voce informativa.';
         T.testo += ' L\'app non conosce ancora questa voce: se vuoi, segnalala con "Segnala un problema".';
@@ -294,5 +297,5 @@
     return analyze(rows);
   }
 
-  root.PGBusta = { leggiPdf: leggiPdf, analyze: analyze, spiega: spiega, eur: eur, fmt: fmt, ore: ore };
+  root.PGBusta = { leggiPdf: leggiPdf, analyze: analyze, spiega: spiega, eur: eur, fmt: fmt, ore: ore, oreDaBusta: oreDaBusta };
 })(typeof window !== 'undefined' ? window : globalThis);

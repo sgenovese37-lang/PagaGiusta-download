@@ -116,6 +116,11 @@
     return ks.length ? state.buste[ks[ks.length - 1]] : null;
   }
 
+  // La busta contiene la tredicesima? (di solito dicembre)
+  function haTredicesima(b) {
+    return !!(b && b.voci && b.voci.some(function (v) { return v.comp && /TREDICES|13\s*\^?\s*(A|MA)\b|13\s*MENS|XIII/.test((v.desc || '').toUpperCase()); }));
+  }
+
   function parametri(state) {
     var b = ultimaBusta(state), p = {};
     p.pagaOraria = (b && b.pagaOraria) || state.pagaOraria || null;
@@ -123,7 +128,10 @@
     p.retribuzione = (v300 && v300.comp) || (b && b.retribuzioneMensile) || (p.pagaOraria ? p.pagaOraria * 173 * ((state.oreGiorno || 8) / 8) : null);
     p.incentivi = Object.assign({}, REGOLE.incentivi, (b && b.incentivi) || {});
     p.buono = state.buono || REGOLE.buono;
-    p.rapportoNetto = b && b.netto && b.totComp ? b.netto / b.totComp : 0.75;
+    // netto/lordo da una busta senza tredicesima (sulla tredicesima le tasse sono diverse)
+    var bn = b, ksN = Object.keys(state.buste || {}).sort().reverse();
+    if (haTredicesima(b)) { bn = null; for (var iN = 0; iN < ksN.length; iN++) if (!haTredicesima(state.buste[ksN[iN]])) { bn = state.buste[ksN[iN]]; break; } }
+    p.rapportoNetto = bn && bn.netto && bn.totComp ? bn.netto / bn.totComp : b && b.netto && b.totComp ? b.netto / b.totComp : 0.75;
     p.congedoPct = 0.3;
     p.sindacatoPct = 0; p.cometaPct = 0; p.esoneroPct = 0;
     if (b) {
@@ -216,9 +224,12 @@
       var impEs = r.reduce(function (a, x) { return a + x.importo; }, 0) - o.cig * cigOra;
       r.push({ voce: 'Esonero contributivo (stima)', importo: impEs * p.esoneroPct / 100, stima: true, nota: 'Sconto sui contributi presente nella tua ultima busta' });
     }
+    // dicembre: tredicesima (stima), con tasse senza detrazioni
+    var tred = m === 12 ? tredicesima(state) : null;
+    if (tred) r.push({ voce: 'Tredicesima (stima)', importo: tred.lordo, stima: true, nota: 'Una mensilità in più. Mesi di cassa integrazione possono ridurla un po\'' });
     s.righe = r;
     s.lordo = r.reduce(function (a, x) { return a + x.importo; }, 0);
-    s.netto = s.lordo * p.rapportoNetto;
+    s.netto = tred ? (s.lordo - tred.lordo) * p.rapportoNetto + (tred.nettoMin + tred.nettoMax) / 2 : s.lordo * p.rapportoNetto;
     // trattenute stimate: INPS, quota sindacale (se c'è nella tua busta), tasse
     var cigEuro = o.cig * cigOra, impPrev = Math.max(0, s.lordo - cigEuro);
     s.trattenute = [];
@@ -237,7 +248,7 @@
   function euroDifferenza(state, row, y) {
     var p = parametri(state), po = p.pagaOraria || 0, cigOra = REGOLE.cigOraria[y] || REGOLE.cigOraria[2026];
     var inc = (p.incentivi['368'] || 0) + (p.incentivi['369'] || 0) + (p.incentivi['390'] || 0);
-    var perOra = { lavorate: inc, notte: po * REGOLE.nottePct / 100, pom: po * REGOLE.pomPct / 100, cig: cigOra - po, straord: po * REGOLE.straordDPct / 100 + (p.incentivi['390'] || 0), festivita: po, ferie: 0, corsi: 0 }[row.id] || 0;
+    var perOra = { lavorate: inc, notte: po * REGOLE.nottePct / 100, pom: po * REGOLE.pomPct / 100, cig: cigOra - po, straord: po * REGOLE.straordDPct / 100 + (p.incentivi['390'] || 0), festivita: po, ferie: 0, corsi: 0, sciopero: -po, rol: 0 }[row.id] || 0;
     return (row.busta - row.cal) * perOra;
   }
 
@@ -310,6 +321,9 @@
     riga('straord', 'Ore di straordinario', o.straord, b.straord);
     riga('corsi', 'Ore di corso', o.corsi, b.corsi);
     riga('festivita', 'Festività non godute', o.festivita, b.festivita);
+    // sciopero e ROL: solo con buste lette da questa versione in poi (le vecchie non hanno il dato)
+    if (b.sciopero !== undefined) riga('sciopero', 'Ore di sciopero', o.sciopero, b.sciopero);
+    if (b.rol !== undefined) riga('rol', 'Ore di ROL', o.rol - o.chiusura, b.rol);
     out.forEach(function (r) { if (r.id === 'festivita' && !r.ok && state) spiegaFestivita(state, stima.y, stima.m, r); });
     return out;
   }
@@ -318,7 +332,7 @@
   function giorniDaBusta(state, busta) {
     var y = +busta.mese.slice(0, 4), m = +busta.mese.slice(5, 7), rc = busta.righeCal || {}, out = { giorni: {}, settimane: {} }, oreG = state.oreGiorno || 8;
     function riga(re) { for (var k in rc) if (re.test(k)) return rc[k].giorni; return {}; }
-    var ret = riga(/^RETRIB/), notte = riga(/^MAGG/), ferie = riga(/^FERIE/), cig = riga(/^SOL|^CIG|^INT/), corsi = riga(/^CORSI/), straord = riga(/^STRAORD/), sciop = riga(/^SCIOP/), l104 = riga(/104/);
+    var ret = riga(/^RETRIB/), notte = riga(/^MAGG/), ferie = riga(/^FERIE/), cig = riga(/^SOL|^CIG|^INT/), corsi = riga(/^CORSI/), straord = riga(/^STRAORD/), sciop = riga(/^SCIOP/), l104 = riga(/104/), rolC = riga(/^R\.?O\.?L/);
     var votiSett = {};
     giorniMese(y, m).forEach(function (d) {
       var dd = d.getDate(), k = key(d), wd = d.getDay();
@@ -331,6 +345,7 @@
       else if (h(cig[dd]) > 0) g = { tipo: 'cig', ore: h(cig[dd]) };
       else if (h(corsi[dd]) > 0) g = { tipo: 'corso', ore: h(corsi[dd]) };
       else if (h(ferie[dd]) > 0) g = { tipo: 'ferie', ore: h(ferie[dd]) };
+      else if (h(rolC[dd]) > 0) g = h(rolC[dd]) >= oreG ? { tipo: 'rol' } : { tipo: 'rol', ore: h(rolC[dd]) };
       else if (h(ret[dd]) >= oreG) g = { tipo: 'lavoro' };
       else if (!isFesta(d)) g = { tipo: 'permesso', ore: oreG - h(ret[dd]) };
       if (h(straord[dd])) g.straord = h(straord[dd]);
@@ -391,6 +406,6 @@
     giorniMese: giorniMese, stimaMese: stimaMese, confronta: confronta, giorniDaBusta: giorniDaBusta,
     ferieRol: ferieRol, tredicesima: tredicesima, giornoBusta: giornoBusta, isFesta: isFesta, parametri: parametri,
     ultimaBusta: ultimaBusta, fmtOre: fmtOre, episodiMalattia: episodiMalattia, malattiaInfo: malattiaInfo,
-    euroDifferenza: euroDifferenza, giorniDiversi: giorniDiversi, simulaFerie: simulaFerie
+    euroDifferenza: euroDifferenza, haTredicesima: haTredicesima, giorniDiversi: giorniDiversi, simulaFerie: simulaFerie
   };
 })(typeof window !== 'undefined' ? window : globalThis);

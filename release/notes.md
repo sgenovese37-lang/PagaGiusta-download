@@ -1,1 +1,4 @@
-- Festività non godute: la voce si chiama come nel contratto e spiega perché a novembre ce ne sono due (1 e 4 novembre)
+- Controllo della busta più completo: ore di sciopero e di ROL
+- Tredicesima nella stima di dicembre e spiegata nella busta
+- Domande frequenti in parole semplici
+- Promemoria del giorno della busta (da attivare nelle Impostazioni)

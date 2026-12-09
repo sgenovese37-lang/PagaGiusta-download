@@ -302,3 +302,11 @@ select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px soli
 .upsteps i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--teal); color: #fff; font-style: normal; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; }
 .upsafe { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--ok-bg); border: 1px solid var(--ok-bd); color: var(--ok-tx); font-size: 14px; }
 .upsafe svg { flex: none; stroke: currentColor; margin-top: 2px; }
+
+/* domande frequenti */
+.faq details.li { display: block; }
+.faq summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 10px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: '+'; color: var(--tx2); font-weight: 700; }
+.faq details[open] summary::after { content: '−'; }
+.faq details > div { margin-top: 8px; line-height: 1.45; }

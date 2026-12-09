@@ -13,6 +13,13 @@
   function standalone() { try { return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } }
   if (IS_WEB && 'serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) { } }
   var state = load();
+  // buste lette con versioni precedenti: aggiunge solo le ore di sciopero e ROL (il resto non cambia)
+  try {
+    Object.keys(state.buste || {}).forEach(function (k) {
+      var bb = state.buste[k];
+      if (bb && bb.ore && bb.voci && bb.ore.sciopero === undefined) { var nuove = B.oreDaBusta(bb); bb.ore.sciopero = nuove.sciopero; bb.ore.rol = nuove.rol; }
+    });
+  } catch (e) { }
   if (state.onboarded && !state.inizio) { state.inizio = new Date().toISOString().slice(0, 7); try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { } }
   var ui = { tab: 'turni', calY: null, calM: null, meseY: null, meseM: null, bustaSel: null, onbTurno: null, onbBusta: null };
   var oggi = new Date();
@@ -87,7 +94,7 @@
   function importaBytes(bytes, cb) {
     B.leggiPdf(bytes).then(function (b) {
       state.buste[b.mese] = b;
-      save();
+      save(); aggiornaPromemoria();
       if (cb) cb(b); else { ui.tab = 'busta'; ui.bustaSel = b.mese; render(); }
       toast('Busta di ' + meseKeyLabel(b.mese).toLowerCase() + ' letta');
       if (state.onboarded && !state.guidaControlloVista && C.ultimaBusta(state) === b) guidaControllo(b.mese);
@@ -123,6 +130,10 @@
     aggiornamento: function (info) { ui.update = info; mostraAggiornamento(); },
     progresso: function (p) { statoAgg('dl', p); },
     erroreAggiornamento: function () { statoAgg('err'); },
+    permessoNotifiche: function (ok) {
+      if (ok) { state.promemoria = true; save(); aggiornaPromemoria(); render(); toast('Promemoria attivo'); }
+      else { state.promemoria = false; save(); aggiornaPromemoria(); render(); toast('Le notifiche sono bloccate: consentile nelle impostazioni del telefono'); }
+    },
     permessoInstallazione: function () { statoAgg('perm'); },
     installazione: function () { statoAgg('inst'); },
     back: function () {
@@ -431,6 +442,61 @@
     draw(); document.body.appendChild(sc);
   }
 
+  // ---- Promemoria del giorno della busta (notifica Android) ----
+  function prossimoAvviso() {
+    // busta del mese scorso, di questo mese e del prossimo: la prima non ancora caricata con il giorno ancora da venire
+    var cur = meseIdx(oggi.getFullYear(), oggi.getMonth() + 1), ora = new Date();
+    for (var i = -1; i <= 1; i++) {
+      var idx = cur + i, yy = Math.floor(idx / 12), mm = idx % 12 + 1;
+      var k = yy + '-' + (mm < 10 ? '0' : '') + mm, d = C.giornoBusta(yy, mm);
+      d.setHours(17, 0, 0, 0);
+      if (d > ora && !(state.buste && state.buste[k])) return { data: d, y: yy, m: mm };
+    }
+    return null;
+  }
+  function aggiornaPromemoria() {
+    if (!IS_APP || !window.Android || !Android.programmaPromemoria) return;
+    try {
+      var a = state.promemoria ? prossimoAvviso() : null;
+      if (!a) { Android.annullaPromemoria(); return; }
+      Android.programmaPromemoria(a.data.getTime(), 'È arrivata la busta di ' + MESI[a.m - 1] + '?', 'Scaricala da EGO e aprila con PagaGiusta: controllo se le ore tornano con i tuoi turni.');
+    } catch (e) { }
+  }
+  function cardPromemoria() {
+    if (!IS_APP || !window.Android || !Android.programmaPromemoria) return '';
+    var a = state.promemoria ? prossimoAvviso() : null;
+    return '<div class="card"><h3>Promemoria della busta</h3><div class="muted small" style="margin-bottom:10px">Il giorno in cui arriva la busta (il 10 del mese, o il venerdì prima se cade nel fine settimana) ricevi una notifica sul telefono.' +
+      (state.promemoria && a ? ' <b>Prossimo avviso: ' + GG[a.data.getDay()] + ' ' + a.data.getDate() + ' ' + MESI[a.data.getMonth()] + ', ore 17.</b>' : '') + '</div>' +
+      '<button class="btn secondary" data-act="promemoria">' + (state.promemoria ? 'Disattiva il promemoria' : 'Attiva il promemoria') + '</button></div>';
+  }
+
+  // ---- Domande frequenti ----
+  var FAQ = [
+    ['Cosa sono le festività non godute?', 'Quando una festa nazionale cade di domenica, quel giorno eri già a riposo: la festa è "persa". Per compensare, il contratto ti paga una giornata in più (6,66 ore) per ogni festa caduta di domenica. In busta è la voce 329.'],
+    ['Perché a novembre ci sono due festività non godute?', 'Il 4 novembre non è più un giorno di festa (dal 1977 la ricorrenza è spostata alla prima domenica di novembre), ma il contratto lo paga ogni anno come una festività caduta di domenica. Se anche il 1° novembre cade di domenica, come nel 2026, le festività pagate sono due.'],
+    ['Le feste in un giorno di lavoro sono pagate?', 'Sì: la paga del mese è fissa, quindi un giorno di festa infrasettimanale è un giorno di riposo già pagato. Non compare come voce a parte.'],
+    ['Quando spetta il buono pasto?', 'Quando tra lavoro, corso e straordinario fai almeno ' + C.REGOLE.buonoMinOre + ' ore nel giorno. Nei giorni di cassa integrazione spetta sempre. Il valore è ' + eur(state.buono || C.REGOLE.buono) + ' a buono.'],
+    ['Come sono pagati pomeriggi e notti?', 'Turno di pomeriggio: le ore dalle 18 alle 22 hanno una maggiorazione del ' + String(C.REGOLE.pomPct).replace('.', ',') + '%. Turno di notte: tutte le ore hanno una maggiorazione del ' + String(C.REGOLE.nottePct).replace('.', ',') + '%. In busta è la voce 349 (due righe, una per percentuale).'],
+    ['Che differenza c\'è tra ferie e ROL?', 'Sono entrambi ore di riposo pagate che maturano ogni mese (circa 16,67 ore di ferie e 8,67 di ROL). I ROL si possono usare anche a ore, per esempio per uscire prima. Nei giorni di chiusura aziendale l\'azienda scala le ore dai ROL.'],
+    ['Lo sciopero come viene pagato?', 'Le ore di sciopero non sono pagate: in busta vengono tolte dalla paga (voce 321). Segnatele nel calendario, così il controllo della busta torna.'],
+    ['Come funziona la cassa integrazione?', 'Le ore di cassa sono pagate dall\'INPS, con un tetto fissato ogni anno: di solito sono meno della paga normale. Con il contratto di solidarietà ogni giorno ha alcune ore di cassa.'],
+    ['Come viene pagata la malattia?', 'Normalmente: una parte la paga l\'INPS e il resto lo integra l\'azienda. Dalla terza malattia breve dell\'anno (fino a 5 giorni) i primi 3 giorni sono pagati al 50%.'],
+    ['Quando arriva la tredicesima?', 'Con la busta di dicembre: è una mensilità in più. Sulla tredicesima si pagano contributi e tasse senza le detrazioni del mese, quindi il netto in proporzione è più basso. Mesi di cassa integrazione possono ridurla un po\'.'],
+    ['Perché la stima è diversa dalla busta?', 'La stima è calcolata dai turni segnati nel calendario e le tasse sono stimate in proporzione alla tua ultima busta. Conguagli, arretrati e voci straordinarie si vedono solo nella busta vera: per questo, quando arriva, va importata.'],
+    ['Cosa vuol dire "Da controllare"?', 'Che le ore della busta non corrispondono a quelle del calendario. Spesso è il calendario a non essere aggiornato (ferie, sciopero o un cambio turno non segnati): guarda i "Giorni da guardare". Se il calendario è giusto, porta il confronto all\'ufficio del personale.'],
+    ['I miei dati dove finiscono?', 'Restano solo sul tuo telefono: l\'app non li invia a nessuno. Usa internet solo per gli aggiornamenti. Per non perderli, ogni tanto salva una copia dalle Impostazioni.']
+  ];
+  function apriFaq() {
+    var sc = document.createElement('div'); sc.className = 'scrim';
+    sc.innerHTML = '<div class="sheet" role="dialog" aria-label="Domande frequenti"><div class="grab"></div><h2>Domande frequenti</h2>' +
+      '<div class="card list faq">' + FAQ.map(function (q) { return '<details class="li"><summary>' + esc(q[0]) + '</summary><div class="muted">' + esc(q[1]) + '</div></details>'; }).join('') + '</div>' +
+      '<div class="muted small">Sono spiegazioni semplici, non sostituiscono il contratto o il parere del sindacato.</div>' +
+      '<button class="btn secondary" data-close="1">Chiudi</button></div>';
+    sc.querySelector('[data-close]').onclick = function () { sc.remove(); };
+    sc.onclick = function (e) { if (e.target === sc) sc.remove(); };
+    document.body.appendChild(sc);
+  }
+
   // ---- Più giorni insieme ----
   function apriPiuGiorni(pre) {
     pre = pre || {};
@@ -552,7 +618,8 @@
     if (!b && s.trattenute) tratt = '<div class="card list"><div class="li" style="font-weight:700">Trattenute stimate</div>' +
       s.trattenute.map(function (t) { return '<div class="li"><span>' + esc(t.voce) + '</span><span class="v neg">− ' + eur(t.importo) + '</span></div>'; }).join('') + '</div>';
     return '<div class="screen">' + head + stat + tiles + list + tratt +
-      '<div class="netto"><div><small>' + nettoSub + '</small></div><b>' + eur(netto) + '</b></div>' + buoni + notes + '</div>';
+      '<div class="netto"><div><small>' + nettoSub + '</small></div><b>' + eur(netto) + '</b></div>' + buoni + notes +
+      '<button class="btn secondary" data-act="faq">Hai un dubbio su una voce? Domande frequenti</button></div>';
   }
 
   // ---- Andamento mese per mese ----
@@ -709,6 +776,8 @@
       '<div class="card list"><div class="li"><span>Ordine dei turni<span class="sub">' + ordTxt + '</span></span><select id="ordine"><option value="NPM"' + (state.ordine.join('') === 'NPM' ? ' selected' : '') + '>Notte → Pom. → Mattina</option><option value="MPN"' + (state.ordine.join('') === 'MPN' ? ' selected' : '') + '>Mattina → Pom. → Notte</option></select></div>' +
       '<div class="li"><span>Valore buono pasto</span><select id="buono">' + [5, 6, 7, 8, 9, 10].map(function (v) { return '<option value="' + v + '"' + (+state.buono === v ? ' selected' : '') + '>' + v + ' €</option>'; }).join('') + '</select></div>' +
       '<div class="li"><span>Tema</span><select id="tema"><option value="auto"' + (state.tema === 'auto' ? ' selected' : '') + '>Come il telefono</option><option value="light"' + (state.tema === 'light' ? ' selected' : '') + '>Chiaro</option><option value="dark"' + (state.tema === 'dark' ? ' selected' : '') + '>Scuro</option></select></div></div>' +
+      cardPromemoria() +
+      '<div class="card"><h3>Domande frequenti</h3><div class="muted small" style="margin-bottom:10px">Festività non godute, buono pasto, ferie e ROL, tredicesima e altro, spiegati in parole semplici.</div><button class="btn secondary" data-act="faq">Apri le domande frequenti</button></div>' +
       '<div class="card"><h3>Backup</h3><div class="muted small" style="margin-bottom:10px">Salva una copia dei tuoi dati (turni e buste lette) in un file. Sul telefono nuovo puoi ricaricarla.</div>' +
       '<div class="two"><button class="btn secondary" data-act="backup">Salva copia</button><button class="btn secondary" data-act="restore">Ricarica copia</button></div></div>' +
       '<div class="card"><h3>' + IC.lock.replace('stroke-width', 'stroke="currentColor" stroke-width') + ' La tua privacy</h3><div class="muted">' + PRIVACY_TXT + '</div></div>' +
@@ -781,8 +850,10 @@
         else if (a === 'restore') restore();
         else if (a === 'segnala') segnala();
         else if (a === 'novita') mostraNovita(true);
+        else if (a === 'faq') apriFaq();
+        else if (a === 'promemoria') { if (state.promemoria) { state.promemoria = false; save(); aggiornaPromemoria(); render(); toast('Promemoria disattivato'); } else Android.chiediPermessoNotifiche(); }
         else if (a === 'guidaHome') guidaHome(true);
-        else if (a === 'wipe') { if (confirmBox('Vuoi cancellare tutti i dati di PagaGiusta da questo telefono? Non si può annullare.')) { try { localStorage.removeItem(STORE); } catch (e) { } state = load(); ui.onbTurno = null; ui.onbBusta = null; render(); toast('Tutti i dati sono stati cancellati'); } }
+        else if (a === 'wipe') { if (confirmBox('Vuoi cancellare tutti i dati di PagaGiusta da questo telefono? Non si può annullare.')) { try { localStorage.removeItem(STORE); } catch (e) { } state = load(); ui.onbTurno = null; ui.onbBusta = null; aggiornaPromemoria(); render(); toast('Tutti i dati sono stati cancellati'); } }
       };
     });
   }
@@ -856,17 +927,17 @@
   }
 
   // ---------- Tutorial delle novità (dopo ogni aggiornamento) ----------
-  var NOVITA_ID = '1.0-beta-20';
+  var NOVITA_ID = '1.0-beta-28';
   var NOVITA = [
-    { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4M7 14h10"/></svg>',
-      t: 'Segna più giorni insieme', d: 'Nella schermata Turni c\'è il pulsante "Segna più giorni": scegli dal… al… e cosa sono (ferie, cassa integrazione, malattia…). Sabati, domeniche e feste restano liberi.' },
-    { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9.5a3.5 3.5 0 1 0 0 5M8 11h5M8 13h5"/></svg>',
-      t: 'Le differenze in euro', d: 'Quando la busta non torna con i tuoi turni, nella sezione Mese ora vedi quanto vale la differenza in euro e in quali giorni cercare l\'errore.' },
-    { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M14 3.3A9 9 0 0 1 20.7 10H14z"/></svg>',
-      t: 'Dove vanno i tuoi soldi', d: 'Aprendo una busta vedi un grafico con quanto arriva a te, quanto va in tasse e quanto in contributi. Dalla seconda busta vedi anche l\'andamento mese per mese.' },
-    { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18.4 5.6l-2.1 2.1M21 12h-3"/><circle cx="12" cy="13" r="4"/><path d="M4 20h16"/></svg>',
-      t: 'Prova delle ferie e copia dei dati', d: 'Nella sezione Ferie puoi provare delle date e vedere quante ore ti restano, prima di chiederle su EGO. E ogni tanto l\'app ti ricorda di salvare una copia dei tuoi dati.' }
+    { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>',
+      t: 'Controllo della busta più completo', d: 'Nel confronto tra calendario e busta ora ci sono anche le ore di sciopero e di ROL: se dimentichi di segnarle nel calendario, l\'app te lo dice.' },
+    { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M8 15h3"/><path d="M8 3v3M16 3v3"/></svg>',
+      t: 'Tredicesima', d: 'La stima di dicembre comprende la tredicesima, e quando arriva la busta l\'app la riconosce e la spiega. Le stime dei mesi dopo non vengono falsate.' },
+    { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>',
+      t: 'Domande frequenti', d: 'Festività non godute, buono pasto, ferie e ROL, tredicesima e altro, spiegati in parole semplici. Le trovi in fondo alla sezione Mese e nelle Impostazioni.' }
   ];
+  if (IS_APP) NOVITA.push({ ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+      t: 'Promemoria della busta', d: 'Se vuoi, il giorno in cui arriva la busta ricevi una notifica sul telefono. Si attiva nelle Impostazioni, alla voce "Promemoria della busta".' });
   function mostraNovita(forza) {
     if (!forza && (!state.onboarded || state.novitaViste === NOVITA_ID)) return;
     var i = 0, el = document.createElement('div'); el.className = 'nv';
@@ -970,4 +1041,5 @@
 
   render();
   splash();
+  aggiornaPromemoria();
 })();
