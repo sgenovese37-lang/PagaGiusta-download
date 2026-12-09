@@ -1,1 +1,1 @@
-- Festività di domenica pagata con la busta del mese dopo: l'app la riconosce e la spiega invece di segnalarla come differenza
+- Festività del 4 novembre: la busta di novembre ne paga sempre una in più (spostata alla prima domenica di novembre), ora l'app la conta

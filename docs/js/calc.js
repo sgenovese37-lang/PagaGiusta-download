@@ -184,10 +184,12 @@
       if (g.festa && d.getDay() === 0) o.festivita += REGOLE.festDomOre * ((state.oreGiorno || 8) / 8);
       s.buoni += g.buono;
     });
+    // 4 novembre: festa spostata alla prima domenica di novembre, il contratto la paga ogni anno come festività di domenica
+    if (m === 11) s.ore.festivita += REGOLE.festDomOre * ((state.oreGiorno || 8) / 8);
     var o = s.ore, cigOra = REGOLE.cigOraria[y] || REGOLE.cigOraria[2026];
     var r = [];
     r.push({ voce: 'Paga base', importo: p.retribuzione || 0 });
-    if (o.festivita) r.push({ voce: 'Festività di domenica', importo: o.festivita * po });
+    if (o.festivita) r.push({ voce: 'Festività di domenica', importo: o.festivita * po, nota: m === 11 ? 'Compreso il 4 novembre, che il contratto paga ogni anno come festività di domenica' : '' });
     if (o.notte) r.push({ voce: 'Notti · ' + fmtOre(o.notte) + ' h al 60,5%', importo: o.notte * po * REGOLE.nottePct / 100 });
     if (o.pom) r.push({ voce: 'Pomeriggi · ' + fmtOre(o.pom) + ' h al 27,5%', importo: o.pom * po * REGOLE.pomPct / 100 });
     var sd = o.straord - o.straordN;
