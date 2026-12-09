@@ -1,1 +1,1 @@
-- Festività del 4 novembre: la busta di novembre ne paga sempre una in più (spostata alla prima domenica di novembre), ora l'app la conta
+- Festività non godute: la voce si chiama come nel contratto e spiega perché a novembre ce ne sono due (1 e 4 novembre)

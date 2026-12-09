@@ -189,7 +189,7 @@
     var o = s.ore, cigOra = REGOLE.cigOraria[y] || REGOLE.cigOraria[2026];
     var r = [];
     r.push({ voce: 'Paga base', importo: p.retribuzione || 0 });
-    if (o.festivita) r.push({ voce: 'Festività di domenica', importo: o.festivita * po, nota: m === 11 ? 'Compreso il 4 novembre, che il contratto paga ogni anno come festività di domenica' : '' });
+    if (o.festivita) r.push({ voce: 'Festività non godute · ' + fmtOre(o.festivita) + ' h', importo: o.festivita * po, nota: 'Feste cadute di domenica: il riposo è perso, quindi ti pagano la giornata' + (m === 11 ? '. Compreso il 4 novembre, pagato ogni anno' : '') });
     if (o.notte) r.push({ voce: 'Notti · ' + fmtOre(o.notte) + ' h al 60,5%', importo: o.notte * po * REGOLE.nottePct / 100 });
     if (o.pom) r.push({ voce: 'Pomeriggi · ' + fmtOre(o.pom) + ' h al 27,5%', importo: o.pom * po * REGOLE.pomPct / 100 });
     var sd = o.straord - o.straordN;
@@ -309,7 +309,7 @@
     riga('cig', 'Ore di cassa integrazione', o.cig, b.cig);
     riga('straord', 'Ore di straordinario', o.straord, b.straord);
     riga('corsi', 'Ore di corso', o.corsi, b.corsi);
-    riga('festivita', 'Festività di domenica', o.festivita, b.festivita);
+    riga('festivita', 'Festività non godute', o.festivita, b.festivita);
     out.forEach(function (r) { if (r.id === 'festivita' && !r.ok && state) spiegaFestivita(state, stima.y, stima.m, r); });
     return out;
   }

@@ -243,7 +243,7 @@
     switch (v.code) {
       case '300': T.titolo = 'Paga del mese'; T.testo = 'La tua paga fissa: ' + ore(v.unita) + ' ore × ' + n2(v.valUnit, 4) + ' € (la tua paga oraria). È sempre uguale, anche nei mesi con ferie.'; break;
       case '320': T.titolo = 'Ore di assenza'; T.testo = ore(v.unita) + ' ore non lavorate (ad esempio cassa integrazione, permessi o corsi) che vengono tolte dalla paga del mese. Poi, se previste, vengono pagate a parte con le voci apposite.'; break;
-      case '329': T.titolo = 'Festività di domenica'; T.testo = 'Una festa caduta di domenica: ti viene pagata una giornata in più (' + ore(v.unita) + ' ore).'; break;
+      case '329': T.titolo = 'Festività non godute'; T.testo = 'Feste cadute di domenica: il giorno di riposo è perso, quindi il contratto ti paga una giornata in più per ognuna (6,66 ore). Nella busta di novembre c\'è sempre anche il 4 novembre, festa abolita che viene pagata ogni anno. In tutto: ' + ore(v.unita) + ' ore.'; break;
       case '345': T.titolo = 'Corsi di formazione'; T.testo = ore(v.unita) + ' ore di corso, pagate come ore normali.'; break;
       case '349':
         if (Math.abs((v.aliquota || 0) - 27.5) < 0.01) { T.titolo = 'Maggiorazione pomeriggio (18-22)'; T.testo = ore(v.unita) + ' ore serali del turno di pomeriggio, pagate il 27,5% in più (' + n2(v.valUnit, 4) + ' € in più all\'ora).'; }
