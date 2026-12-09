@@ -272,8 +272,32 @@
     return { giorni: giorni, ore: oreTot, disponibili: disp, resto: disp - oreTot, altro: altro, mesi: mesi, dal: key(d0), al: key(d1) };
   }
 
+  // Feste nazionali che cadono di domenica nel mese
+  function festeDomenica(y, m) { return giorniMese(y, m).filter(function (d) { return d.getDay() === 0 && isFesta(d); }); }
+  var NOMI_MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+
+  // Festività di domenica: in busta più ore del previsto perché è arrivata quella di un mese prima,
+  // o meno ore perché l'azienda la pagherà con la busta del mese dopo
+  function spiegaFestivita(state, y, m, r) {
+    var unita = REGOLE.festDomOre * ((state.oreGiorno || 8) / 8), diff = r.busta - r.cal;
+    var n = Math.round(diff / unita); if (!n || Math.abs(diff - n * unita) > 0.6) return;
+    if (n > 0) {
+      var py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1, pk = py + '-' + (pm < 10 ? '0' : '') + pm;
+      var fp = festeDomenica(py, pm); if (n > fp.length) return;
+      var pb = state.buste && state.buste[pk];
+      if (pb && pb.ore && (pb.ore.festivita || 0) >= fp.length * unita - 0.6) return; // quella busta le aveva già pagate
+      var date = fp.slice(0, n).map(function (d) { return d.getDate() + ' ' + NOMI_MESI[d.getMonth()]; }).join(' e ');
+      r.ok = true; r.spiegata = true;
+      r.nota = (n === 1 ? 'La festività del ' + date + ' (era domenica) è' : 'Le festività del ' + date + ' (erano domenica) sono') + ' arrivata con questa busta invece che con quella di ' + NOMI_MESI[pm - 1] + ': ti spetta, va bene così';
+      if (n > 1) r.nota = r.nota.replace('arrivata', 'arrivate');
+    } else {
+      var nm = m === 12 ? 1 : m + 1;
+      r.nota = 'Se manca, controlla la busta di ' + NOMI_MESI[nm - 1] + ': a volte l\'azienda la paga il mese dopo';
+    }
+  }
+
   // Confronto calendario ↔ busta (ore)
-  function confronta(stima, busta) {
+  function confronta(stima, busta, state) {
     var b = busta.ore, o = stima.ore, out = [];
     function riga(id, nome, cal, bus) { cal = cal || 0; bus = bus || 0; if (!cal && !bus) return; out.push({ id: id, nome: nome, cal: cal, busta: bus, ok: Math.abs(cal - bus) < 0.6 }); }
     riga('lavorate', 'Ore lavorate', o.lavorate, b.lavorate || 0);
@@ -284,6 +308,7 @@
     riga('straord', 'Ore di straordinario', o.straord, b.straord);
     riga('corsi', 'Ore di corso', o.corsi, b.corsi);
     riga('festivita', 'Festività di domenica', o.festivita, b.festivita);
+    out.forEach(function (r) { if (r.id === 'festivita' && !r.ok && state) spiegaFestivita(state, stima.y, stima.m, r); });
     return out;
   }
 

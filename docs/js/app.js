@@ -510,14 +510,14 @@
     }
     var stat, righe, lordo, netto, nettoSub, o = s.ore;
     if (b) {
-      var conf = C.confronta(s, b), bad = conf.filter(function (c) { return !c.ok; });
+      var conf = C.confronta(s, b, state), bad = conf.filter(function (c) { return !c.ok; });
       var ctrlBad = (b.controlli || []).filter(function (c) { return !c.ok; });
       if (!bad.length && !ctrlBad.length) stat = '<div class="status ok"><div class="ic">' + IC.check + '</div><div><b>Tutto torna</b><span>Le ore della busta corrispondono ai tuoi turni e i conti sono giusti.</span></div></div>';
       else stat = '<div class="status warn"><div class="ic">' + IC.warn + '</div><div><b>Da controllare</b><span>' + (bad.length ? bad.length + ' differenze tra calendario e busta' : '') + (bad.length && ctrlBad.length ? ' · ' : '') + (ctrlBad.length ? 'calcoli della busta da verificare' : '') + '</span></div></div>';
       stat += '<div class="card list checks"><div class="li" style="font-weight:700">Calendario e busta a confronto</div>' +
         conf.map(function (c) {
           var e = c.ok ? 0 : C.euroDifferenza(state, c, y);
-          var sub = c.ok ? '' : '<span class="sub ' + (e < -0.5 ? 'neg' : '') + '">' + (Math.abs(e) < 0.5 ? 'Non cambia quasi niente in euro' : '≈ ' + eur(Math.abs(e)) + (e < 0 ? ' in meno in busta' : ' in più in busta')) + '</span>';
+          var sub = (c.ok ? '' : '<span class="sub ' + (e < -0.5 ? 'neg' : '') + '">' + (Math.abs(e) < 0.5 ? 'Non cambia quasi niente in euro' : '≈ ' + eur(Math.abs(e)) + (e < 0 ? ' in meno in busta' : ' in più in busta')) + '</span>') + (c.nota ? '<span class="sub">' + esc(c.nota) + '</span>' : '');
           return '<div class="li"><span><span class="ck ' + (c.ok ? 'ok">' + IC.checkS : 'no">' + IC.warnS) + '</span> ' + esc(c.nome) + sub + '</span><span class="v">' + ore(c.cal) + ' h · busta ' + ore(c.busta) + ' h</span></div>';
         }).join('') + (bad.length ? (function () {
           var tot = bad.reduce(function (a, c) { return a + C.euroDifferenza(state, c, y); }, 0);
@@ -826,7 +826,7 @@
     var b = state.buste[k];
     function esito(bb) {
       var key = bb.mese, yy = +key.slice(0, 4), mm = +key.slice(5, 7);
-      var conf = C.confronta(C.stimaMese(state, yy, mm), bb).filter(function (c) { return !c.ok; }).length;
+      var conf = C.confronta(C.stimaMese(state, yy, mm), bb, state).filter(function (c) { return !c.ok; }).length;
       var ctrl = (bb.controlli || []).filter(function (c) { return !c.ok; }).length;
       return 'Busta di ' + MESI[mm - 1] + ': ' + (conf || ctrl ? 'da controllare' : 'tutto torna ✓');
     }

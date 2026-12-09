@@ -1,1 +1,1 @@
-- "Il mio mese" si apre sulla prossima busta da ricevere (il mese dopo l'ultima busta caricata)
+- Festività di domenica pagata con la busta del mese dopo: l'app la riconosce e la spiega invece di segnalarla come differenza
