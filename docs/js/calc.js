@@ -13,7 +13,8 @@
     buono: 9,
     buonoMinOre: 6,
     malattiaBreveGiorni: 5, malattiaCarenzaDa: 3, malattiaCarenzaPct: 50,
-    ferieMese: 16.667, rolMese: 8.667
+    ferieMese: 16.667, rolMese: 8.667,
+    tredicesimaGiorno: 24             // la tredicesima arriva con una busta a parte, accredito il 24 dicembre
   };
 
   var TURNI = {
@@ -121,6 +122,11 @@
     return !!(b && b.voci && b.voci.some(function (v) { return v.comp && /TREDICES|13\s*\^?\s*(A|MA)\b|13\s*MENS|XIII/.test((v.desc || '').toUpperCase()); }));
   }
 
+  // Busta con SOLO la tredicesima (busta a parte di dicembre): niente paga del mese, niente ore lavorate
+  function soloTredicesima(b) {
+    return haTredicesima(b) && !b.voci.some(function (v) { return v.code === '300' && v.comp; }) && !(b.ore && b.ore.lavorate > 0);
+  }
+
   function parametri(state) {
     var b = ultimaBusta(state), p = {};
     p.pagaOraria = (b && b.pagaOraria) || state.pagaOraria || null;
@@ -224,12 +230,9 @@
       var impEs = r.reduce(function (a, x) { return a + x.importo; }, 0) - o.cig * cigOra;
       r.push({ voce: 'Esonero contributivo (stima)', importo: impEs * p.esoneroPct / 100, stima: true, nota: 'Sconto sui contributi presente nella tua ultima busta' });
     }
-    // dicembre: tredicesima (stima), con tasse senza detrazioni
-    var tred = m === 12 ? tredicesima(state) : null;
-    if (tred) r.push({ voce: 'Tredicesima (stima)', importo: tred.lordo, stima: true, nota: 'Una mensilità in più. Mesi di cassa integrazione possono ridurla un po\'' });
     s.righe = r;
     s.lordo = r.reduce(function (a, x) { return a + x.importo; }, 0);
-    s.netto = tred ? (s.lordo - tred.lordo) * p.rapportoNetto + (tred.nettoMin + tred.nettoMax) / 2 : s.lordo * p.rapportoNetto;
+    s.netto = s.lordo * p.rapportoNetto;
     // trattenute stimate: INPS, quota sindacale (se c'è nella tua busta), tasse
     var cigEuro = o.cig * cigOra, impPrev = Math.max(0, s.lordo - cigEuro);
     s.trattenute = [];
@@ -406,6 +409,6 @@
     giorniMese: giorniMese, stimaMese: stimaMese, confronta: confronta, giorniDaBusta: giorniDaBusta,
     ferieRol: ferieRol, tredicesima: tredicesima, giornoBusta: giornoBusta, isFesta: isFesta, parametri: parametri,
     ultimaBusta: ultimaBusta, fmtOre: fmtOre, episodiMalattia: episodiMalattia, malattiaInfo: malattiaInfo,
-    euroDifferenza: euroDifferenza, haTredicesima: haTredicesima, giorniDiversi: giorniDiversi, simulaFerie: simulaFerie
+    euroDifferenza: euroDifferenza, haTredicesima: haTredicesima, soloTredicesima: soloTredicesima, giorniDiversi: giorniDiversi, simulaFerie: simulaFerie
   };
 })(typeof window !== 'undefined' ? window : globalThis);

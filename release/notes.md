@@ -1,4 +1,1 @@
-- Controllo della busta più completo: ore di sciopero e di ROL
-- Tredicesima nella stima di dicembre e spiegata nella busta
-- Domande frequenti in parole semplici
-- Promemoria del giorno della busta (da attivare nelle Impostazioni)
+Tredicesima a parte: la stima di dicembre ora è solo lo stipendio del mese (busta del 10 gennaio). La tredicesima ha una sua scheda con l'accredito del 24 dicembre, e la sua busta, se la importi, compare separata nell'elenco.

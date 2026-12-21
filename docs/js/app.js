@@ -18,6 +18,8 @@
     Object.keys(state.buste || {}).forEach(function (k) {
       var bb = state.buste[k];
       if (bb && bb.ore && bb.voci && bb.ore.sciopero === undefined) { var nuove = B.oreDaBusta(bb); bb.ore.sciopero = nuove.sciopero; bb.ore.rol = nuove.rol; }
+      // busta della sola tredicesima salvata come busta del mese: la sposta tra le tredicesime
+      if (bb && bb.voci && C.soloTredicesima(bb)) { state.tred = state.tred || {}; state.tred[k.slice(0, 4)] = bb; delete state.buste[k]; try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e2) { } }
     });
   } catch (e) { }
   if (state.onboarded && !state.inizio) { state.inizio = new Date().toISOString().slice(0, 7); try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { } }
@@ -93,6 +95,13 @@
 
   function importaBytes(bytes, cb) {
     B.leggiPdf(bytes).then(function (b) {
+      if (C.soloTredicesima(b)) {
+        // busta a parte della tredicesima: non è la busta del mese, la tengo separata
+        state.tred = state.tred || {}; state.tred[b.mese.slice(0, 4)] = b; save();
+        ui.tab = 'busta'; ui.bustaSel = 'T' + b.mese.slice(0, 4); render();
+        toast('Busta della tredicesima ' + b.mese.slice(0, 4) + ' letta');
+        return;
+      }
       state.buste[b.mese] = b;
       save(); aggiornaPromemoria();
       if (cb) cb(b); else { ui.tab = 'busta'; ui.bustaSel = b.mese; render(); }
@@ -481,7 +490,7 @@
     ['Lo sciopero come viene pagato?', 'Le ore di sciopero non sono pagate: in busta vengono tolte dalla paga (voce 321). Segnatele nel calendario, così il controllo della busta torna.'],
     ['Come funziona la cassa integrazione?', 'Le ore di cassa sono pagate dall\'INPS, con un tetto fissato ogni anno: di solito sono meno della paga normale. Con il contratto di solidarietà ogni giorno ha alcune ore di cassa.'],
     ['Come viene pagata la malattia?', 'Normalmente: una parte la paga l\'INPS e il resto lo integra l\'azienda. Dalla terza malattia breve dell\'anno (fino a 5 giorni) i primi 3 giorni sono pagati al 50%.'],
-    ['Quando arriva la tredicesima?', 'Con la busta di dicembre: è una mensilità in più. Sulla tredicesima si pagano contributi e tasse senza le detrazioni del mese, quindi il netto in proporzione è più basso. Mesi di cassa integrazione possono ridurla un po\'.'],
+    ['Quando arriva la tredicesima?', 'A dicembre, con una busta a parte (accredito il ' + C.REGOLE.tredicesimaGiorno + ' dicembre): è una mensilità in più. La busta normale di dicembre arriva come sempre a gennaio. Sulla tredicesima si pagano contributi e tasse senza le detrazioni del mese, quindi il netto in proporzione è più basso. Mesi di cassa integrazione possono ridurla un po\'.'],
     ['Perché la stima è diversa dalla busta?', 'La stima è calcolata dai turni segnati nel calendario e le tasse sono stimate in proporzione alla tua ultima busta. Conguagli, arretrati e voci straordinarie si vedono solo nella busta vera: per questo, quando arriva, va importata.'],
     ['Cosa vuol dire "Da controllare"?', 'Che le ore della busta non corrispondono a quelle del calendario. Spesso è il calendario a non essere aggiornato (ferie, sciopero o un cambio turno non segnati): guarda i "Giorni da guardare". Se il calendario è giusto, porta il confronto all\'ufficio del personale.'],
     ['I miei dati dove finiscono?', 'Restano solo sul tuo telefono: l\'app non li invia a nessuno. Usa internet solo per gli aggiornamenti. Per non perderli, ogni tanto salva una copia dalle Impostazioni.']
@@ -574,7 +583,7 @@
     if (s.pagaMancante && !b) {
       return '<div class="screen">' + head + '<div class="status info"><div class="ic">' + IC.info + '</div><div><b>Manca la tua paga</b><span>Importa una busta paga: l\'app ricava la tua paga oraria e può fare i calcoli.</span></div></div><button class="btn" data-act="pdf">' + IC.pdf + 'Importa una busta (PDF)</button></div>';
     }
-    var stat, righe, lordo, netto, nettoSub, o = s.ore;
+    var stat, righe, lordo, netto, nettoSub, o = s.ore, extraTred = '';
     if (b) {
       var conf = C.confronta(s, b, state), bad = conf.filter(function (c) { return !c.ok; });
       var ctrlBad = (b.controlli || []).filter(function (c) { return !c.ok; });
@@ -605,6 +614,7 @@
       var ubm = C.ultimaBusta(state);
       if (ubm) stat += '<button class="btn secondary" data-act="vaiMese" data-k="' + ubm.mese + '">Vai alla busta di ' + MESI[+ubm.mese.slice(5, 7) - 1] + '</button>';
       righe = s.righe; lordo = s.lordo; netto = s.netto; nettoSub = 'Netto stimato (indicativo)';
+      if (m === 12) extraTred = schedaTredicesima(y, true);
     }
     var tiles = '<div class="tiles"><div class="tile"><b>' + ore(o.lavorate) + '</b><span>ore lavorate</span></div><div class="tile night"><b>' + ore(o.notte + o.pom) + '</b><span>ore magg.</span></div>' +
       '<div class="tile"><b>' + ore(o.ferie + o.rol) + '</b><span>ferie/ROL</span></div><div class="tile"><b>' + ore(o.cig) + '</b><span>cassa int.</span></div></div>';
@@ -618,7 +628,7 @@
     if (!b && s.trattenute) tratt = '<div class="card list"><div class="li" style="font-weight:700">Trattenute stimate</div>' +
       s.trattenute.map(function (t) { return '<div class="li"><span>' + esc(t.voce) + '</span><span class="v neg">− ' + eur(t.importo) + '</span></div>'; }).join('') + '</div>';
     return '<div class="screen">' + head + stat + tiles + list + tratt +
-      '<div class="netto"><div><small>' + nettoSub + '</small></div><b>' + eur(netto) + '</b></div>' + buoni + notes +
+      '<div class="netto"><div><small>' + nettoSub + '</small></div><b>' + eur(netto) + '</b></div>' + extraTred + buoni + notes +
       '<button class="btn secondary" data-act="faq">Hai un dubbio su una voce? Domande frequenti</button></div>';
   }
 
@@ -644,7 +654,8 @@
 
   // ---- Busta ----
   function renderBusta() {
-    var ks = Object.keys(state.buste).sort().reverse();
+    var ks = Object.keys(state.buste).sort().reverse(), kt = Object.keys(state.tred || {}).sort().reverse();
+    if (ui.bustaSel && ui.bustaSel.charAt(0) === 'T' && state.tred && state.tred[ui.bustaSel.slice(1)]) return renderBustaDett(state.tred[ui.bustaSel.slice(1)], true);
     if (ui.bustaSel && state.buste[ui.bustaSel]) return renderBustaDett(state.buste[ui.bustaSel]);
     return '<div class="screen"><div class="topbar"><div><div class="kicker">Le tue buste</div><h1>La busta spiegata</h1></div></div>' +
       '<button class="btn" data-act="pdf">' + IC.pdf + 'Importa la busta (PDF)</button>' +
@@ -652,6 +663,7 @@
       (IS_APP ? '<div class="card muted small"><b style="color:var(--tx)">Come si fa:</b> scarica la busta da EGO, poi tocca il pulsante qui sopra e scegli il PDF dalla cartella Download. Oppure, dalla cartella Download, tieni premuto sul file → Condividi → PagaGiusta.</div>'
         : '<div class="card muted small"><b style="color:var(--tx)">Come si fa:</b> scarica la busta da EGO (finisce nell\'app File, cartella Download), poi tocca il pulsante qui sopra e scegli il PDF.</div>') +
       andamento(ks) +
+      (kt.length ? '<div class="card list">' + kt.map(function (y) { var b = state.tred[y]; return '<button class="li" data-busta="T' + y + '" style="width:100%;background:none;border:none;text-align:left;padding:12px 0"><span><b>Tredicesima ' + y + '</b><span class="sub">Netto ' + eur(b.netto) + '</span></span><span class="v">›</span></button>'; }).join('') + '</div>' : '') +
       (ks.length ? '<div class="card list">' + ks.map(function (k) { var b = state.buste[k]; return '<button class="li" data-busta="' + k + '" style="width:100%;background:none;border:none;border-bottom:1px solid var(--line2);text-align:left;padding:12px 0"><span><b>' + meseKeyLabel(k) + '</b><span class="sub">Netto ' + eur(b.netto) + '</span></span><span class="v">›</span></button>'; }).join('') + '</div>' : '<div class="muted" style="text-align:center;padding:20px">Nessuna busta importata.</div>') +
       '</div>';
   }
@@ -680,7 +692,7 @@
       '<div class="muted small">Su ogni 100 € lordi, a te arrivano circa ' + su100 + ' €. Il resto va in tasse e contributi (che ti servono per la pensione).</div></div>';
   }
 
-  function renderBustaDett(b) {
+  function renderBustaDett(b, tred) {
     var voci = b.voci.map(function (v) { return { v: v, s: B.spiega(v, b) }; });
     var comp = voci.filter(function (x) { return x.s.tipo === 'comp'; }), tratt = voci.filter(function (x) { return x.s.tipo === 'tratt'; }), info = voci.filter(function (x) { return x.s.tipo === 'info'; });
     function card(x) {
@@ -692,19 +704,33 @@
     if (b.addizionali) tasse += '<div class="voce"><div class="h"><span>Addizionali regionale e comunale</span><span class="tratt">− ' + eur(b.addizionali) + '</span></div><p>Le tasse locali (Regione e Comune), di solito trattenute a rate durante l\'anno.</p></div>';
     var ctrl = (b.controlli || []).map(function (c) { return '<div class="li"><span><span class="ck ' + (c.ok ? 'ok">' + IC.checkS : 'no">' + IC.warnS) + '</span> ' + esc(c.testo) + '</span></div>'; }).join('');
     var fr = '';
-    if (b.ferie) fr = '<div class="warnbox"><div class="t">Ferie e permessi a fine ' + MESI[+b.mese.slice(5, 7) - 1] + '</div><div class="two">' +
+    if (b.ferie && !tred) fr = '<div class="warnbox"><div class="t">Ferie e permessi a fine ' + MESI[+b.mese.slice(5, 7) - 1] + '</div><div class="two">' +
       '<div class="mini"><b>≈ ' + Math.floor(b.ferie.residuo / 8) + ' giorni</b><span>Ferie · ' + ore(b.ferie.residuo) + ' ore</span></div>' +
       '<div class="mini"><b>≈ ' + Math.floor((b.rol ? b.rol.residuo : 0) / 8) + ' giorni</b><span>ROL · ' + ore(b.rol ? b.rol.residuo : 0) + ' ore</span></div></div></div>';
-    return '<div class="screen"><div class="topbar"><div><div class="kicker">' + meseKeyLabel(b.mese) + '</div><h1>La busta spiegata</h1></div>' +
+    return '<div class="screen"><div class="topbar"><div><div class="kicker">' + (tred ? 'Tredicesima ' + b.mese.slice(0, 4) : meseKeyLabel(b.mese)) + '</div><h1>La busta spiegata</h1></div>' +
       '<button class="iconbtn" data-act="bustaBack" aria-label="Indietro">' + IC.left + '</button></div>' +
       '<div class="netto"><div><small>Netto in busta</small><small>Lordo ' + eur(b.totComp) + ' · trattenute ' + eur(b.totTratt) + '</small></div><b>' + eur(b.netto) + '</b></div>' +
       ciambella(b) +
-      '<div class="card list checks"><div class="li" style="font-weight:700">Controlli sui conti</div>' + ctrl + '</div>' +
+      (ctrl ? '<div class="card list checks"><div class="li" style="font-weight:700">Controlli sui conti</div>' + ctrl + '</div>' : '') +
       '<h3 style="margin:6px 0 0">Cosa ti pagano</h3>' + comp.map(card).join('') +
       '<h3 style="margin:6px 0 0">Cosa ti trattengono</h3>' + tratt.map(card).join('') + tasse +
       fr + '<h3 style="margin:6px 0 0">Voci informative</h3>' + info.map(card).join('') +
-      '<button class="btn secondary" data-act="vaiMese" data-k="' + b.mese + '">Confronta con i miei turni</button>' +
-      '<button class="btn danger" data-act="delBusta" data-k="' + b.mese + '">Elimina questa busta dall\'app</button></div>';
+      (tred ? '<div class="muted small">È la busta a parte della tredicesima: non si confronta con i turni e non cambia le stime dei mesi.</div>' +
+        '<button class="btn danger" data-act="delTred" data-k="' + b.mese.slice(0, 4) + '">Elimina questa busta dall\'app</button></div>'
+      : '<button class="btn secondary" data-act="vaiMese" data-k="' + b.mese + '">Confronta con i miei turni</button>' +
+      '<button class="btn danger" data-act="delBusta" data-k="' + b.mese + '">Elimina questa busta dall\'app</button></div>');
+  }
+
+  // Tredicesima: arriva con una busta a parte (accredito il 24 dicembre)
+  function schedaTredicesima(y, inMese) {
+    var bt = state.tred && state.tred[y], t = C.tredicesima(state), gg = C.REGOLE.tredicesimaGiorno;
+    if (bt) return '<div class="card list"><div class="li" style="font-weight:700">Tredicesima ' + y + '</div><div class="li"><span>Netto (busta a parte)</span><span class="v">' + eur(bt.netto) + '</span></div>' +
+      '<button class="btn secondary" data-act="vediTred" data-k="' + y + '">Vedi la busta della tredicesima</button></div>';
+    if (!t) return '';
+    return '<div class="card list"><div class="li" style="font-weight:700">Tredicesima · accredito il ' + gg + ' dicembre</div>' +
+      '<div class="li"><span>Lordo</span><span class="v">' + eur(t.lordo) + '</span></div>' +
+      '<div class="li"><span>Netto indicativo</span><span class="v">' + B.fmt(Math.round(t.nettoMin / 10) * 10, 0) + ' – ' + B.fmt(Math.round(t.nettoMax / 10) * 10, 0) + ' €</span></div>' +
+      '<div class="li"><span class="muted small">' + (inMese ? 'Arriva con una busta a parte, quindi non è compresa nel netto qui sopra. ' : 'Arriva con una busta a parte, non con la busta di dicembre. ') + 'Sulla tredicesima si pagano contributi e tasse senza le detrazioni del mese, quindi il netto in proporzione è più basso. Quando la ricevi, importala: l\'app la tiene separata.</span></div></div>';
   }
 
   // ---- Simulatore ferie ----
@@ -745,10 +771,7 @@
         '<div class="li"><span class="muted small">Ogni mese maturano circa ' + ore(fr.ferieMese) + ' ore di ferie e ' + ore(fr.rolMese) + ' ore di ROL.</span></div></div>';
     }
     if (fr) html += simulatore();
-    if (t) html += '<div class="card list"><div class="li" style="font-weight:700">Tredicesima (dicembre)</div>' +
-      '<div class="li"><span>Lordo</span><span class="v">' + eur(t.lordo) + '</span></div>' +
-      '<div class="li"><span>Netto indicativo</span><span class="v">' + B.fmt(Math.round(t.nettoMin / 10) * 10, 0) + ' – ' + B.fmt(Math.round(t.nettoMax / 10) * 10, 0) + ' €' + '</span></div>' +
-      '<div class="li"><span class="muted small">Sulla tredicesima si pagano contributi e tasse ma non si applicano le detrazioni: il netto dipende dal tuo reddito dell\'anno. Mesi di cassa integrazione possono ridurla un po\'.</span></div></div>';
+    html += schedaTredicesima(oggi.getFullYear());
     html += '<div class="card list"><div class="li" style="font-weight:700">Buoni pasto di ' + MESI[oggi.getMonth()] + '</div><div class="li"><span>' + s.buoni + ' giorni lavorati (previsti)</span><span class="v">' + eur(s.buoniEuro) + '</span></div></div>';
     html += '</div>';
     return html;
@@ -846,6 +869,8 @@
         else if (a === 'vaiMese') { ui.tab = 'mese'; ui.meseY = +k.slice(0, 4); ui.meseM = +k.slice(5, 7); render(); }
         else if (a === 'allinea') { allinea(state.buste[k]); toast('Calendario aggiornato con i giorni della busta'); render(); }
         else if (a === 'delBusta') { if (confirmBox('Eliminare la busta di ' + meseKeyLabel(k).toLowerCase() + ' dall\'app?')) { delete state.buste[k]; save(); ui.bustaSel = null; render(); } }
+        else if (a === 'vediTred') { ui.tab = 'busta'; ui.bustaSel = 'T' + k; render(); }
+        else if (a === 'delTred') { if (confirmBox('Eliminare la busta della tredicesima ' + k + ' dall\'app?')) { delete state.tred[k]; save(); ui.bustaSel = null; render(); } }
         else if (a === 'backup') backup();
         else if (a === 'restore') restore();
         else if (a === 'segnala') segnala();
@@ -932,7 +957,7 @@
     { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>',
       t: 'Controllo della busta più completo', d: 'Nel confronto tra calendario e busta ora ci sono anche le ore di sciopero e di ROL: se dimentichi di segnarle nel calendario, l\'app te lo dice.' },
     { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M8 15h3"/><path d="M8 3v3M16 3v3"/></svg>',
-      t: 'Tredicesima', d: 'La stima di dicembre comprende la tredicesima, e quando arriva la busta l\'app la riconosce e la spiega. Le stime dei mesi dopo non vengono falsate.' },
+      t: 'Tredicesima', d: 'La tredicesima arriva con una busta a parte: l\'app la riconosce, la spiega e la tiene separata dalla busta di dicembre. Le stime dei mesi non vengono falsate.' },
     { ic: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>',
       t: 'Domande frequenti', d: 'Festività non godute, buono pasto, ferie e ROL, tredicesima e altro, spiegati in parole semplici. Le trovi in fondo alla sezione Mese e nelle Impostazioni.' }
   ];
