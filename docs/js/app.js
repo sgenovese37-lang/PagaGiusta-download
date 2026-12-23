@@ -700,7 +700,7 @@
       return '<div class="voce"><div class="h"><span>' + esc(x.s.titolo) + '<span class="badge">' + esc(x.v.code) + '</span>' + (x.s.sconosciuta ? '<span class="badge">nuova</span>' : '') + '</span>' + imp + '</div><p>' + esc(x.s.testo) + '</p></div>';
     }
     var tasse = '';
-    if (b.irpef !== null) tasse += '<div class="voce"><div class="h"><span>Tasse IRPEF</span><span class="tratt">− ' + eur(b.irpef) + '</span></div><p>L\'imposta sul reddito del mese, già ridotta dalle detrazioni per lavoro dipendente.</p></div>';
+    if (b.irpef !== null) tasse += '<div class="voce"><div class="h"><span>Tasse IRPEF</span><span class="tratt">− ' + eur(b.irpef) + '</span></div><p>' + (tred ? 'Le tasse sulla tredicesima: qui non ci sono le detrazioni del mese, per questo pesano di più che sullo stipendio.' : 'L\'imposta sul reddito del mese, già ridotta dalle detrazioni per lavoro dipendente.') + '</p></div>';
     if (b.addizionali) tasse += '<div class="voce"><div class="h"><span>Addizionali regionale e comunale</span><span class="tratt">− ' + eur(b.addizionali) + '</span></div><p>Le tasse locali (Regione e Comune), di solito trattenute a rate durante l\'anno.</p></div>';
     var ctrl = (b.controlli || []).map(function (c) { return '<div class="li"><span><span class="ck ' + (c.ok ? 'ok">' + IC.checkS : 'no">' + IC.warnS) + '</span> ' + esc(c.testo) + '</span></div>'; }).join('');
     var fr = '';

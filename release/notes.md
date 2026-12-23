@@ -1,1 +1,1 @@
-Tredicesima a parte: la stima di dicembre ora è solo lo stipendio del mese (busta del 10 gennaio). La tredicesima ha una sua scheda con l'accredito del 24 dicembre, e la sua busta, se la importi, compare separata nell'elenco.
+Ora l'app legge anche la busta a parte della tredicesima (quella con l'accredito del 24 dicembre).

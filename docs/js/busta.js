@@ -55,6 +55,12 @@
       if (m) { res.mese = m[2] + '-' + (MESI[m[1]] < 10 ? '0' : '') + MESI[m[1]]; return true; }
       return false;
     });
+    // la busta a parte della tredicesima non ha "DIC.2026" in alto: il mese c'è solo in fondo ("DICEMBRE 2026")
+    if (!res.mese) rows.some(function (r) {
+      var m = /\b(GENNAIO|FEBBRAIO|MARZO|APRILE|MAGGIO|GIUGNO|LUGLIO|AGOSTO|SETTEMBRE|OTTOBRE|NOVEMBRE|DICEMBRE)\s+(\d{4})\s*$/.exec(r.text.trim());
+      if (m) { var k = m[1].slice(0, 3); res.mese = m[2] + '-' + (MESI[k] < 10 ? '0' : '') + MESI[k]; return true; }
+      return false;
+    });
     if (!res.mese) throw new Error('Non riesco a trovare il mese: è una busta paga di EGO?');
 
     // ---- Calendario presenze ----
